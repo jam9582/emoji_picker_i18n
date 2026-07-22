@@ -140,4 +140,60 @@ void main() {
       expect(search.emojis.any((e) => e.char == '🫡'), isTrue);
     });
   });
+
+  group('withMaxVersion 재필터 (기기 버전을 나중에 알게 되는 경우)', () {
+    test('필터를 갈아끼운 새 엔진이 나오고, 원본은 그대로 남는다', () {
+      final refiltered = search.withMaxVersion(13.1);
+
+      expect(refiltered.maxEmojiVersion, 13.1);
+      expect(refiltered.emojis.any((e) => e.char == '🫡'), isFalse);
+      // 원본이 진실의 원천 — 재필터가 원본을 건드리면 안 된다
+      expect(search.maxEmojiVersion, isNull);
+      expect(search.emojis.any((e) => e.char == '🫡'), isTrue);
+    });
+
+    test('검색·역조회 색인도 새 기준으로 다시 구축된다', () {
+      final refiltered = search.withMaxVersion(13.1);
+
+      expect(refiltered.findByChar('🫡'), isNull);
+      expect(refiltered.search('고양이').map((e) => e.char), contains('🐱'));
+      expect(refiltered.search('경례').map((e) => e.char), isNot(contains('🫡')));
+    });
+
+    test('null을 주면 필터가 풀린다', () {
+      final unfiltered = search.withMaxVersion(13.1).withMaxVersion(null);
+      expect(unfiltered.emojis.length, search.emojis.length);
+    });
+
+    test('같은 값이면 새로 만들지 않고 자기 자신을 준다', () {
+      expect(identical(search.withMaxVersion(null), search), isTrue);
+      final filtered = search.withMaxVersion(13.1);
+      expect(identical(filtered.withMaxVersion(13.1), filtered), isTrue);
+    });
+  });
+
+  group('emojiSearchForDevice 편의 팩토리', () {
+    test('캐시된 버전을 주면 감지 없이 그 값으로 만들어진다', () async {
+      final made = await emojiSearchForDevice(
+        common: kEmojiCommon,
+        locales: [kEmojiLocaleKo, kEmojiLocaleEn],
+        cachedMaxVersion: 13.1,
+      );
+
+      expect(made.maxEmojiVersion, 13.1);
+      expect(made.emojis.any((e) => e.char == '🫡'), isFalse);
+    });
+
+    test('감지가 안 되는 환경에서는 필터 없이 전부 표시한다', () async {
+      // 테스트 환경은 실제 이모지 폰트가 없어 감지가 실패(null)한다.
+      // 이때 멀쩡한 이모지를 숨기지 않는 것이 이 기능의 불변식.
+      final made = await emojiSearchForDevice(
+        common: kEmojiCommon,
+        locales: [kEmojiLocaleEn],
+      );
+
+      expect(made.maxEmojiVersion, isNull);
+      expect(made.emojis.length, search.emojis.length);
+    });
+  });
 }

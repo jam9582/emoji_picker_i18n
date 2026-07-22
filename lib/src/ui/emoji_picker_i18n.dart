@@ -4,6 +4,7 @@ import '../emoji.dart';
 import '../recents/recent_emoji_storage.dart';
 import '../search/emoji_search.dart';
 import '../search/normalize.dart';
+import '../support/emoji_version_detect.dart';
 import 'emoji_grid.dart';
 import 'emoji_picker_config.dart';
 import 'emoji_picker_theme.dart';
@@ -38,6 +39,8 @@ class EmojiPickerI18n extends StatefulWidget {
     super.key,
     required this.search,
     required this.onEmojiSelected,
+    this.maxEmojiVersion,
+    this.autoDetectVersion = false,
     this.theme = const EmojiPickerTheme(),
     this.searchBarConfig = const EmojiSearchBarConfig(),
     this.categoryBarConfig = const EmojiCategoryBarConfig(),
@@ -51,6 +54,23 @@ class EmojiPickerI18n extends StatefulWidget {
   final EmojiSearch search;
 
   final OnEmojiSelected onEmojiSelected;
+
+  /// 표시할 최대 이모지 버전. 지정하면 [search]를 이 버전으로 다시 걸러 쓴다.
+  ///
+  /// 이미 [detectMaxEmojiVersion]으로 알아낸 값이 있을 때 넘긴다.
+  /// 지정하면 [autoDetectVersion]은 무시된다 (중복 감지 방지).
+  final double? maxEmojiVersion;
+
+  /// 켜면 기기가 그릴 수 있는 이모지 버전을 스스로 감지해 □(두부)를 거른다.
+  ///
+  /// 감지는 비동기라 첫 프레임에는 결과가 없다. 즉 아주 잠깐 □가 보였다가
+  /// 사라질 수 있다. 이 깜빡임이 신경 쓰이면 앱에서 미리
+  /// [detectMaxEmojiVersion]을 호출해두고 그 값을 [maxEmojiVersion]으로
+  /// 넘길 것 — 첫 프레임부터 걸러진 상태로 그려진다.
+  ///
+  /// 감지에 실패하면 필터 없이 전부 표시한다 (멀쩡한 이모지를 숨기는 것보다
+  /// □ 몇 개가 낫다). [search] 원본은 걸러지지 않은 채로 남는다.
+  final bool autoDetectVersion;
 
   /// 색상 테마. 미지정 필드는 앱 테마([ColorScheme])를 자동으로 따른다.
   final EmojiPickerTheme theme;
@@ -84,6 +104,14 @@ class _EmojiPickerI18nState extends State<EmojiPickerI18n> {
   late final RecentEmojiStorage _recentsStorage;
   List<Emoji> _recents = [];
 
+  /// 실제로 화면에 쓰는 엔진 — 버전 필터가 적용된 [EmojiPickerI18n.search].
+  /// 필터가 없으면 원본 그대로다.
+  late EmojiSearch _search;
+
+  /// 자동 감지로 알아낸 기기 지원 버전 (감지 전/실패 시 null).
+  /// [EmojiPickerI18n.search]가 교체돼도 다시 감지하지 않도록 들고 있는다.
+  double? _detectedVersion;
+
   /// 그룹 번호 → 탭 기본 아이콘 (아이콘은 언어와 무관해 코드에 둔다)
   static const _groupIcons = <int, IconData>{
     0: Icons.tag_faces, // 웃는 얼굴과 감정
@@ -103,6 +131,9 @@ class _EmojiPickerI18nState extends State<EmojiPickerI18n> {
   @override
   void initState() {
     super.initState();
+    _applyVersionFilter();
+    _detectVersionIfNeeded();
+
     // 시작 페이지는 스마일리 — 최근 사용은 첫 방문 시 비어 있어서 빈 탭으로
     // 시작하는 것보다 자연스럽다
     _currentPage = _hasRecentsTab ? 1 : 0;
@@ -118,13 +149,52 @@ class _EmojiPickerI18nState extends State<EmojiPickerI18n> {
         if (!mounted) return;
         setState(() {
           // 데이터에 없는 문자열(구버전 잔재 등)은 조용히 걸러낸다
-          _recents = chars
-              .map(widget.search.findByChar)
-              .whereType<Emoji>()
-              .toList();
+          _recents = chars.map(_search.findByChar).whereType<Emoji>().toList();
         });
       });
     }
+  }
+
+  @override
+  void didUpdateWidget(covariant EmojiPickerI18n oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.search != oldWidget.search ||
+        widget.maxEmojiVersion != oldWidget.maxEmojiVersion) {
+      _applyVersionFilter();
+    }
+    _detectVersionIfNeeded();
+  }
+
+  // ---- 이모지 버전 필터 ----
+
+  /// 앱이 준 버전(우선) 또는 감지한 버전으로 엔진을 다시 거른다.
+  /// 원본([EmojiPickerI18n.search])은 걸러지지 않은 채로 둔다.
+  void _applyVersionFilter() {
+    final version = widget.maxEmojiVersion ?? _detectedVersion;
+    _search = version == null
+        ? widget.search
+        : widget.search.withMaxVersion(version);
+  }
+
+  /// [EmojiPickerI18n.autoDetectVersion]이 켜져 있고 아직 감지 결과가 없으면
+  /// 감지한다. 감지가 끝나면 엔진을 갈아끼우고 다시 그린다.
+  void _detectVersionIfNeeded() {
+    if (!widget.autoDetectVersion) return;
+    // 앱이 값을 직접 줬거나 이미 감지했으면 다시 하지 않는다
+    if (widget.maxEmojiVersion != null || _detectedVersion != null) return;
+
+    detectMaxEmojiVersion().then((version) {
+      // 감지 실패(null)면 필터 없이 전부 표시 — 그대로 둔다
+      if (!mounted || version == null) return;
+      setState(() {
+        _detectedVersion = version;
+        _applyVersionFilter();
+        // 이미 불러온 최근 사용 목록에도 걸러진 이모지가 남아 있을 수 있다
+        _recents = _recents
+            .where((e) => _search.findByChar(e.char) != null)
+            .toList();
+      });
+    });
   }
 
   @override
@@ -150,7 +220,7 @@ class _EmojiPickerI18nState extends State<EmojiPickerI18n> {
   void _recordRecent(Emoji emoji) {
     if (!_hasRecentsTab) return;
 
-    final base = widget.search.findByChar(emoji.char) ?? emoji;
+    final base = _search.findByChar(emoji.char) ?? emoji;
     _recents.removeWhere((e) => sameEmoji(e.char, base.char));
     _recents.insert(0, base);
     if (_recents.length > widget.recentsConfig.limit) {
@@ -305,7 +375,7 @@ class _EmojiPickerI18nState extends State<EmojiPickerI18n> {
 
   Widget _buildCategoryBar() {
     final cfg = widget.categoryBarConfig;
-    final groups = widget.search.groups;
+    final groups = _search.groups;
     final selectedColor =
         widget.theme.selectedTabColor ?? Theme.of(context).colorScheme.primary;
     final unselectedColor =
@@ -367,7 +437,7 @@ class _EmojiPickerI18nState extends State<EmojiPickerI18n> {
   }
 
   Widget _buildCategoryPages() {
-    final groups = widget.search.groups;
+    final groups = _search.groups;
     final offset = _hasRecentsTab ? 1 : 0;
 
     return PageView.builder(
@@ -394,7 +464,7 @@ class _EmojiPickerI18nState extends State<EmojiPickerI18n> {
         final group = groups[index - offset];
         return EmojiGrid(
           key: ValueKey(group),
-          emojis: widget.search.emojisOfGroup(group),
+          emojis: _search.emojisOfGroup(group),
           onEmojiSelected: _handleEmojiSelected,
           onEmojiLongPressed: widget.skinToneConfig.enabled
               ? _showSkinToneOverlay
@@ -408,7 +478,7 @@ class _EmojiPickerI18nState extends State<EmojiPickerI18n> {
 
   Widget _buildSearchResults() {
     return EmojiGrid(
-      emojis: widget.search.search(_queryController.text.trim()),
+      emojis: _search.search(_queryController.text.trim()),
       onEmojiSelected: _handleEmojiSelected,
       onEmojiLongPressed: widget.skinToneConfig.enabled
           ? _showSkinToneOverlay

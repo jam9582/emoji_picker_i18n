@@ -70,20 +70,43 @@ search.search('ネコ'); // 🐱 …  katakana
 search.search('猫');   // 🐱 …  kanji
 ```
 
-### Filtering emoji the device can't render (recommended)
+### Filtering emoji the device can't render
 
-On older phones, newer emoji show up as empty boxes (□). Detect the device's supported version once and pass it to the engine:
+On older phones, newer emoji show up as empty boxes (□). The picker can detect what the device actually supports and hide the rest. Turn it on with one flag:
+
+```dart
+EmojiPickerI18n(
+  search: search,
+  autoDetectVersion: true, // hides emoji this device would draw as □
+  onEmojiSelected: (emoji) => print(emoji.char),
+)
+```
+
+Detection is asynchronous, so with the flag alone a few □ may flash on the first frame before they disappear. To filter from the very first frame, detect once at startup and pass the result instead:
 
 ```dart
 final maxVersion = await detectMaxEmojiVersion(); // pure Dart, all platforms
-final search = EmojiSearch(
+
+EmojiPickerI18n(
+  search: search,
+  maxEmojiVersion: maxVersion, // null = show everything (detection failed)
+  onEmojiSelected: (emoji) => print(emoji.char),
+)
+```
+
+Using the search engine on its own, without the widget? Build it with the detected version in one step:
+
+```dart
+final search = await emojiSearchForDevice(
   common: kEmojiCommon,
   locales: [kEmojiLocaleEn, kEmojiLocaleEs],
-  maxEmojiVersion: maxVersion, // null = show everything (detection failed)
+  // cachedMaxVersion: savedVersion, // skip detection if you stored it before
 );
 ```
 
 Base emoji stay; only skin-tone variants that were added later are dropped (🤝 shows, 🤝🏻 may not). If detection fails it returns `null` and nothing is filtered — a real emoji is never hidden by mistake.
+
+`EmojiSearch` itself never touches Flutter, so it still runs headless (server, CLI, pure Dart tests). Only the detection helpers do, and they live in their own file.
 
 ### Customizing
 

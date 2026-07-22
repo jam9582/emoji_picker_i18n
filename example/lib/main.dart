@@ -46,20 +46,20 @@ class _PickerDemoPageState extends State<PickerDemoPage> {
   }
 
   Future<void> _initSearch() async {
-    // 구형 기기에서 □로 보이는 이모지를 걸러내기 위한 지원 버전 감지
-    final maxVersion = await detectMaxEmojiVersion();
+    // 기기 지원 버전 감지 + 그 버전으로 필터링된 엔진 생성을 한 번에.
+    // (구형 기기에서 □로 보이는 이모지가 목록에서 빠진다)
+    // 여러 언어를 동시에 검색: 'cat'(영어)·'gato'(스페인어)·'고양이/ㄱㅇㅇ'(한국어) 모두 매칭
+    final search = await emojiSearchForDevice(
+      common: kEmojiCommon,
+      locales: [kEmojiLocaleEn, kEmojiLocaleEs, kEmojiLocaleKo],
+    );
     debugPrint(
-      'detectMaxEmojiVersion → ${maxVersion ?? "detection failed (showing all)"}',
+      'detected → ${search.maxEmojiVersion ?? "detection failed (showing all)"}',
     );
     if (!mounted) return;
     setState(() {
-      _maxVersion = maxVersion;
-      // 여러 언어를 동시에 검색: 'cat'(영어)·'gato'(스페인어)·'고양이/ㄱㅇㅇ'(한국어) 모두 매칭
-      _search = EmojiSearch(
-        common: kEmojiCommon,
-        locales: [kEmojiLocaleEn, kEmojiLocaleEs, kEmojiLocaleKo],
-        maxEmojiVersion: maxVersion,
-      );
+      _search = search;
+      _maxVersion = search.maxEmojiVersion;
     });
   }
 

@@ -19,14 +19,29 @@ class EmojiSearch {
   /// [maxEmojiVersion]을 지정하면 그보다 늦게 추가된 이모지(와 피부색 변형)를
   /// 목록·검색·역조회에서 전부 제외한다. 구형 기기에서 □(두부)로 보이는
   /// 이모지를 걸러내는 용도 (예: Android 12 폰이면 13.1 정도).
-  EmojiSearch({
+  factory EmojiSearch({
     required List<String> common,
     required List<List<String>> locales,
+    double? maxEmojiVersion,
+  }) {
+    assert(locales.isNotEmpty, '언어 데이터가 최소 1개 필요');
+    return EmojiSearch._(
+      all: parseEmojiData(common, locales.first),
+      locales: locales,
+      maxEmojiVersion: maxEmojiVersion,
+    );
+  }
+
+  /// 파싱이 끝난 원본([all])으로 색인만 다시 구축한다.
+  /// [withMaxVersion]이 재파싱 없이 필터를 갈아끼울 수 있는 이유.
+  EmojiSearch._({
+    required List<Emoji> all,
+    required List<List<String>> locales,
     this.maxEmojiVersion,
-  }) : assert(locales.isNotEmpty, '언어 데이터가 최소 1개 필요') {
+  }) : _all = all,
+       _locales = locales {
     // 필터로 인덱스가 밀리면 언어 데이터와 어긋나므로,
     // 살아남은 원본 인덱스(kept)를 기억해 키워드 색인을 같은 기준으로 만든다
-    final all = parseEmojiData(common, locales.first);
     final max = maxEmojiVersion;
     final kept = <int>[];
     final visible = <Emoji>[];
@@ -70,8 +85,27 @@ class EmojiSearch {
   /// 표시할 최대 이모지 버전. null이면 필터링 없음.
   final double? maxEmojiVersion;
 
+  /// 필터를 적용하기 전의 파싱 결과 — [withMaxVersion]의 재료.
+  final List<Emoji> _all;
+  final List<List<String>> _locales;
+
   /// 데이터에 존재하는 카테고리(그룹) 번호 목록, 오름차순.
   late final List<int> groups;
+
+  /// 같은 데이터에 [maxEmojiVersion]만 바꿔 끼운 새 엔진을 만든다.
+  ///
+  /// 데이터 파싱은 건너뛰고 색인만 다시 구축하므로 처음 생성보다 싸다.
+  /// 기기 지원 버전을 나중에(비동기로) 알게 되는 경우를 위한 통로 —
+  /// 원본 엔진은 필터되지 않은 상태로 남으므로 진실의 원천이 유지된다.
+  /// 같은 값이면 자기 자신을 그대로 돌려준다.
+  EmojiSearch withMaxVersion(double? maxEmojiVersion) =>
+      maxEmojiVersion == this.maxEmojiVersion
+      ? this
+      : EmojiSearch._(
+          all: _all,
+          locales: _locales,
+          maxEmojiVersion: maxEmojiVersion,
+        );
 
   /// [max]보다 늦게 추가된 피부색 변형을 제거한 사본을 만든다.
   /// (🤝 기본형은 남기고 🤝🏻@14 변형만 빼는 경우)

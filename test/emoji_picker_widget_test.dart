@@ -544,4 +544,68 @@ void main() {
       expect(texts, ['😄', '😃']); // 😀은 밀려남
     });
   });
+
+  group('이모지 버전 필터', () {
+    Future<List<String?>> searchResults(
+      WidgetTester tester,
+      String query,
+    ) async {
+      await tester.enterText(find.byType(TextField), query);
+      await tester.pumpAndSettle();
+      return tester
+          .widgetList<Text>(find.byType(Text))
+          .map((t) => t.data)
+          .toList();
+    }
+
+    testWidgets('maxEmojiVersion을 주면 그 위 버전이 걸러진다', (tester) async {
+      await tester.pumpWidget(
+        wrap(
+          EmojiPickerI18n(
+            search: search,
+            onEmojiSelected: (_) {},
+            maxEmojiVersion: 13.1, // Android 12 폰 수준
+          ),
+        ),
+      );
+      expect(await searchResults(tester, 'melting'), isNot(contains('🫠')));
+    });
+
+    testWidgets('필터를 안 주면 최신 이모지도 그대로 나온다', (tester) async {
+      await tester.pumpWidget(
+        wrap(EmojiPickerI18n(search: search, onEmojiSelected: (_) {})),
+      );
+      expect(await searchResults(tester, 'melting'), contains('🫠'));
+    });
+
+    testWidgets('원본 엔진은 위젯이 걸러도 그대로다', (tester) async {
+      await tester.pumpWidget(
+        wrap(
+          EmojiPickerI18n(
+            search: search,
+            onEmojiSelected: (_) {},
+            maxEmojiVersion: 13.1,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(search.findByChar('🫠'), isNotNull);
+    });
+
+    testWidgets('autoDetectVersion: 감지 실패 환경에선 전부 표시한다', (tester) async {
+      // 테스트 환경은 이모지 폰트가 없어 감지가 null로 끝난다.
+      // 이때 멀쩡한 이모지를 숨기지 않는 것이 불변식.
+      await tester.pumpWidget(
+        wrap(
+          EmojiPickerI18n(
+            search: search,
+            onEmojiSelected: (_) {},
+            autoDetectVersion: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(await searchResults(tester, 'melting'), contains('🫠'));
+    });
+  });
 }
