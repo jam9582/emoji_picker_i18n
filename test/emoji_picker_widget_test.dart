@@ -595,6 +595,7 @@ void main() {
     testWidgets('autoDetectVersion: 감지 실패 환경에선 전부 표시한다', (tester) async {
       // 테스트 환경은 이모지 폰트가 없어 감지가 null로 끝난다.
       // 이때 멀쩡한 이모지를 숨기지 않는 것이 불변식.
+      EmojiPickerI18n.debugResetVersionDetection();
       await tester.pumpWidget(
         wrap(
           EmojiPickerI18n(
@@ -604,8 +605,53 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
       expect(await searchResults(tester, 'melting'), contains('🫠'));
+    });
+
+    testWidgets('autoDetectVersion: 감지 전에는 이모지를 하나도 그리지 않는다', (tester) async {
+      // □가 잠깐 보였다 사라지는 깜빡임을 막는 장치 —
+      // 감지가 끝나기 전에 하나라도 그리면 그 순간 □가 노출된다
+      EmojiPickerI18n.debugResetVersionDetection();
+      await tester.pumpWidget(
+        wrap(
+          EmojiPickerI18n(
+            search: search,
+            onEmojiSelected: (_) {},
+            autoDetectVersion: true,
+          ),
+        ),
+      );
+
+      expect(find.text('😀'), findsNothing, reason: '감지 중에는 격자가 비어 있어야 한다');
+      expect(
+        find.byType(TextField),
+        findsOneWidget,
+        reason: '검색창은 유지 (화면 흔들림 방지)',
+      );
+      expect(find.byIcon(Icons.pets), findsOneWidget, reason: '카테고리 바도 유지');
+
+      await tester.pump(const Duration(seconds: 3)); // 감지 포기(타임아웃)까지
+      expect(find.text('😀'), findsOneWidget, reason: '감지가 끝나면 나타난다');
+    });
+
+    testWidgets('감지 결과는 앱 실행 중 재사용 — 다시 열면 첫 프레임부터 보인다', (tester) async {
+      EmojiPickerI18n.debugResetVersionDetection();
+      Widget picker() => wrap(
+        EmojiPickerI18n(
+          search: search,
+          onEmojiSelected: (_) {},
+          autoDetectVersion: true,
+        ),
+      );
+
+      await tester.pumpWidget(picker());
+      await tester.pump(const Duration(seconds: 3)); // 첫 감지 완료
+
+      // 새 피커를 열어도 다시 감지하지 않으므로 기다림이 없다
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(picker());
+      expect(find.text('😀'), findsOneWidget);
     });
   });
 }

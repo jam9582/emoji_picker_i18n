@@ -2,8 +2,9 @@
 
 Tofu (□) filtering is now one option instead of two manual steps.
 
-* **`EmojiPickerI18n(autoDetectVersion: true)`** — the picker detects what the device can render and hides the rest on its own.
-* **`EmojiPickerI18n(maxEmojiVersion:)`** — pass a version you already detected, so filtering applies from the first frame with no flash of □.
+* **`EmojiPickerI18n(autoDetectVersion: true)`** — the picker detects what the device can render and hides the rest on its own. No □ is ever painted: the grid holds off until detection resolves, and the result is reused for the rest of the run so reopening the picker never waits. Detection that stalls falls back to showing everything after a short timeout, so the grid can't stay empty.
+* **`EmojiPickerI18n(detectingPlaceholder:)`** — what to show in the grid's place while detection resolves. Defaults to empty space.
+* **`EmojiPickerI18n(maxEmojiVersion:)`** — pass a version you already detected, skipping detection entirely.
 * **`emojiSearchForDevice()`** — builds an `EmojiSearch` with the device's version already applied, for headless use without the widget. Takes an optional `cachedMaxVersion` to skip detection.
 * **`EmojiSearch.withMaxVersion()`** — swaps the version filter without re-parsing the data, leaving the original engine untouched.
 * `EmojiSearch` remains free of any Flutter dependency; the detection helpers stay in their own file, and a test now guards that boundary.

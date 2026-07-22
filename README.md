@@ -82,7 +82,9 @@ EmojiPickerI18n(
 )
 ```
 
-Detection is asynchronous, so with the flag alone a few □ may flash on the first frame before they disappear. To filter from the very first frame, detect once at startup and pass the result instead:
+No □ ever flashes on screen: the grid stays empty until detection finishes (usually a frame or two), and the result is reused for the rest of the app's run, so reopening the picker never waits again. The search bar and category bar stay put while it resolves, so nothing shifts around. Use `detectingPlaceholder` if you want something in the grid's place meanwhile.
+
+If you would rather not wait even that first time, detect once at startup and pass the result:
 
 ```dart
 final maxVersion = await detectMaxEmojiVersion(); // pure Dart, all platforms
