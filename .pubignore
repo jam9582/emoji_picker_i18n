@@ -1,5 +1,20 @@
-# pub.dev 배포 아카이브에서 제외할 것 (git에는 남는다)
+# 주의: 어떤 폴더에 .pubignore가 있으면 pub은 그 폴더의 .gitignore를 "대체"한다
+# (합치지 않음). 그래서 .gitignore의 배포 제외 항목을 여기 다시 적어야
+# docs/·tool/cache/ 등이 배포 아카이브에 딸려 들어가지 않는다.
+# gitignore 문법은 줄 끝 주석을 지원하지 않으므로 패턴만 한 줄에 하나씩.
 
-# □·국기 판정 방식 실험용 임시 진입점 — 결론이 나면 파일째 삭제
+# 데이터 파이프라인 다운로드 캐시 (재생성 가능, ~20MB)
+/tool/cache/
+# 내부 문서 (비공개 — 기획서·일지·할일)
+/docs/
+/build/
+/coverage/
+.dart_tool/
+/pubspec.lock
+**/doc/api/
+.DS_Store
+
+# 실험용 임시 진입점 (git에는 남기고 배포에서만 제외).
+# 다른 안드로이드 기기가 생기면 재현용으로 쓴다.
 example/lib/width_probe.dart
 example/lib/flag_probe.dart
