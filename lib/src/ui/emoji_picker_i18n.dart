@@ -4,10 +4,11 @@ import '../emoji.dart';
 import '../recents/recent_emoji_storage.dart';
 import '../search/emoji_search.dart';
 import '../search/normalize.dart';
-import '../support/emoji_version_detect.dart';
+import '../support/emoji_render_detect.dart';
 import 'emoji_grid.dart';
 import 'emoji_picker_config.dart';
 import 'emoji_picker_theme.dart';
+import 'emoji_version_filter.dart';
 
 /// 다국어 이모지 피커 위젯.
 ///
@@ -39,9 +40,8 @@ class EmojiPickerI18n extends StatefulWidget {
     super.key,
     required this.search,
     required this.onEmojiSelected,
-    this.maxEmojiVersion,
-    this.autoDetectVersion = false,
-    this.detectingPlaceholder,
+    this.versionFilter = const EmojiVersionFilter.auto(),
+    this.onDetectionResult,
     this.theme = const EmojiPickerTheme(),
     this.searchBarConfig = const EmojiSearchBarConfig(),
     this.categoryBarConfig = const EmojiCategoryBarConfig(),
@@ -56,31 +56,21 @@ class EmojiPickerI18n extends StatefulWidget {
 
   final OnEmojiSelected onEmojiSelected;
 
-  /// 표시할 최대 이모지 버전. 지정하면 [search]를 이 버전으로 다시 걸러 쓴다.
+  /// 구형 기기에서 □(두부)로 보이는 이모지를 어떻게 거를지.
   ///
-  /// 이미 [detectMaxEmojiVersion]으로 알아낸 값이 있을 때 넘긴다.
-  /// 지정하면 [autoDetectVersion]은 무시된다 (중복 감지 방지).
-  final double? maxEmojiVersion;
+  /// 기본은 [EmojiVersionFilter.auto] — 이 기기가 못 그리는 이모지를 자동으로
+  /// 거른다. 폭 측정 기반이라 동기라서, 첫 화면부터 이미 걸러진 상태로 뜬다
+  /// (□가 잠깐 보였다 사라지는 깜빡임 없음). 앱 시작 시 미리 재두려면
+  /// [EmojiPickerI18n.warmUpDetection]을 호출하면 된다.
+  ///
+  /// [search] 원본은 걸러지지 않은 채로 남는다.
+  final EmojiVersionFilter versionFilter;
 
-  /// 켜면 기기가 그릴 수 있는 이모지 버전을 스스로 감지해 □(두부)를 거른다.
+  /// [EmojiVersionFilter.auto] 감지 결과를 알려주는 콜백 (선택).
   ///
-  /// 감지가 끝날 때까지 이모지를 한 개도 그리지 않으므로 □가 잠깐 보였다
-  /// 사라지는 깜빡임이 없다. 그동안 격자 자리에 무엇을 둘지는
-  /// [detectingPlaceholder]로 정한다 (기본은 빈 공간).
-  /// 감지는 보통 한두 프레임 안에 끝나고, 결과는 앱 실행 중에 재사용되므로
-  /// 피커를 다시 열 때는 기다림이 아예 없다.
-  ///
-  /// 검색창·카테고리 바는 기다리는 동안에도 그대로 있어 화면이 흔들리지 않는다.
-  ///
-  /// 감지에 실패하면 필터 없이 전부 표시한다 (멀쩡한 이모지를 숨기는 것보다
-  /// □ 몇 개가 낫다). [search] 원본은 걸러지지 않은 채로 남는다.
-  final bool autoDetectVersion;
-
-  /// [autoDetectVersion] 감지가 끝나기를 기다리는 동안 격자 자리에 둘 위젯.
-  ///
-  /// 기본은 빈 공간이다. 보통 한두 프레임이면 끝나므로, 로딩 표시를 넣으면
-  /// 그것대로 깜빡여 보일 수 있다 — 비워두는 쪽을 권한다.
-  final Widget? detectingPlaceholder;
+  /// 라이브러리는 화면에 개입하지 않으므로(안내 문구 등은 앱 몫), 로깅·분석용으로
+  /// 결과만 전달한다. 폭으로 판정하지 못한 경우 [EmojiDetectionOutcome.inconclusive].
+  final void Function(EmojiDetectionOutcome)? onDetectionResult;
 
   /// 색상 테마. 미지정 필드는 앱 테마([ColorScheme])를 자동으로 따른다.
   final EmojiPickerTheme theme;
@@ -101,15 +91,22 @@ class EmojiPickerI18n extends StatefulWidget {
   /// 저장소는 첫 빌드 때 한 번만 읽으므로 도중 교체는 반영되지 않는다.
   final EmojiRecentsConfig recentsConfig;
 
-  /// 앱 실행 중 1회만 하는 버전 감지를 다시 하도록 되돌린다.
+  /// [EmojiVersionFilter.auto] 감지를 앱 시작 시 미리 돌려 결과를 [search]에
+  /// 캐시해 둔다 (선택).
   ///
-  /// 감지 결과는 기기에서 변하지 않으므로 실제 앱에서는 쓸 일이 없다.
-  /// 테스트에서 감지 전 상태를 재현할 때 사용한다.
-  @visibleForTesting
-  static void debugResetVersionDetection() {
-    _EmojiPickerI18nState._sessionDetected = false;
-    _EmojiPickerI18nState._sessionVersion = null;
-  }
+  /// 감지는 동기라 피커 첫 표시 때 해도 깜빡임은 없지만, 이모지 폭을 재는
+  /// 수십 ms 비용이 그 순간에 걸린다. 그게 신경 쓰이면 `main()`에서 미리 불러
+  /// 앱 시작 시점으로 옮길 수 있다. 이후 피커는 캐시를 써 즉시 뜬다.
+  ///
+  /// ```dart
+  /// void main() {
+  ///   WidgetsFlutterBinding.ensureInitialized();
+  ///   EmojiPickerI18n.warmUpDetection(mySearch);
+  ///   runApp(const MyApp());
+  /// }
+  /// ```
+  static void warmUpDetection(EmojiSearch search) =>
+      detectEmojiRenderSupport(search);
 
   @override
   State<EmojiPickerI18n> createState() => _EmojiPickerI18nState();
@@ -127,32 +124,6 @@ class _EmojiPickerI18nState extends State<EmojiPickerI18n> {
   /// 실제로 화면에 쓰는 엔진 — 버전 필터가 적용된 [EmojiPickerI18n.search].
   /// 필터가 없으면 원본 그대로다.
   late EmojiSearch _search;
-
-  /// 자동 감지로 알아낸 기기 지원 버전 (감지 전/실패 시 null).
-  /// [EmojiPickerI18n.search]가 교체돼도 다시 감지하지 않도록 들고 있는다.
-  double? _detectedVersion;
-
-  /// 감지가 끝났는지 (실패로 끝난 경우도 포함).
-  /// 끝나기 전에는 이모지를 한 개도 그리지 않는다 — □가 잠깐이라도
-  /// 보였다 사라지는 깜빡임을 없애기 위해서.
-  bool _detectionDone = false;
-
-  /// 감지 결과는 기기에서 변하지 않으므로 앱 실행 중에는 한 번만 감지한다.
-  /// 피커를 두 번째로 열 때부터는 기다림 없이 첫 프레임부터 걸러진 화면이 나온다.
-  /// (OS 업데이트로 지원 범위가 바뀌면 앱 재시작 시 다시 감지된다)
-  static double? _sessionVersion;
-  static bool _sessionDetected = false;
-
-  /// 감지를 이만큼 기다려도 안 끝나면 포기하고 전부 표시한다.
-  /// 실제로는 한두 프레임이면 끝나지만, 어떤 이유로든 응답이 없을 때
-  /// 격자가 영영 비어 있는 상태를 막는 안전장치.
-  static const _detectionTimeout = Duration(seconds: 2);
-
-  /// 감지가 끝나기를 기다리는 중인가.
-  bool get _awaitingDetection =>
-      widget.autoDetectVersion &&
-      widget.maxEmojiVersion == null &&
-      !_detectionDone;
 
   /// 그룹 번호 → 탭 기본 아이콘 (아이콘은 언어와 무관해 코드에 둔다)
   static const _groupIcons = <int, IconData>{
@@ -174,7 +145,6 @@ class _EmojiPickerI18nState extends State<EmojiPickerI18n> {
   void initState() {
     super.initState();
     _applyVersionFilter();
-    _detectVersionIfNeeded();
 
     // 시작 페이지는 스마일리 — 최근 사용은 첫 방문 시 비어 있어서 빈 탭으로
     // 시작하는 것보다 자연스럽다
@@ -201,59 +171,34 @@ class _EmojiPickerI18nState extends State<EmojiPickerI18n> {
   void didUpdateWidget(covariant EmojiPickerI18n oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.search != oldWidget.search ||
-        widget.maxEmojiVersion != oldWidget.maxEmojiVersion) {
+        widget.versionFilter != oldWidget.versionFilter) {
       _applyVersionFilter();
+      // 이미 불러온 최근 사용 목록에도 걸러진 이모지가 남아 있을 수 있다
+      _recents = _recents
+          .where((e) => _search.findByChar(e.char) != null)
+          .toList();
     }
-    _detectVersionIfNeeded();
   }
 
   // ---- 이모지 버전 필터 ----
 
-  /// 앱이 준 버전(우선) 또는 감지한 버전으로 엔진을 다시 거른다.
-  /// 원본([EmojiPickerI18n.search])은 걸러지지 않은 채로 둔다.
+  /// [EmojiPickerI18n.versionFilter] 전략대로 엔진을 걸러 [_search]에 담는다.
+  /// 전부 동기라 첫 프레임부터 걸러진 상태로 그려진다. 원본은 손대지 않는다.
   void _applyVersionFilter() {
-    final version = widget.maxEmojiVersion ?? _detectedVersion;
-    _search = version == null
-        ? widget.search
-        : widget.search.withMaxVersion(version);
-  }
-
-  /// [EmojiPickerI18n.autoDetectVersion]이 켜져 있고 아직 감지 결과가 없으면
-  /// 감지한다. 감지가 끝나면 엔진을 갈아끼우고 다시 그린다.
-  void _detectVersionIfNeeded() {
-    if (_detectionDone) return;
-    // 자동 감지를 안 쓰거나 앱이 값을 직접 줬으면 기다릴 것이 없다
-    if (!widget.autoDetectVersion || widget.maxEmojiVersion != null) {
-      _detectionDone = true;
-      return;
+    switch (widget.versionFilter) {
+      case EmojiVersionFilterNone():
+        _search = widget.search;
+      case EmojiVersionFilterFixed(:final maxVersion):
+        _search = widget.search.withMaxVersion(maxVersion);
+      case EmojiVersionFilterAuto():
+        final support = detectEmojiRenderSupport(widget.search);
+        _search = emojiSearchForThisDevice(widget.search);
+        widget.onDetectionResult?.call(
+          support.conclusive
+              ? EmojiDetectionOutcome.filtered
+              : EmojiDetectionOutcome.inconclusive,
+        );
     }
-    // 이번 앱 실행에서 이미 감지했으면 그 값을 즉시 쓴다 (기다림 없음)
-    if (_sessionDetected) {
-      _detectedVersion = _sessionVersion;
-      _detectionDone = true;
-      _applyVersionFilter();
-      return;
-    }
-
-    detectMaxEmojiVersion()
-        // 감지가 끝나지 않으면 격자가 계속 비어 있게 된다.
-        // 기다리다 못하면 필터를 포기하고 전부 보여주는 쪽이 낫다
-        .timeout(_detectionTimeout, onTimeout: () => null)
-        .then((version) {
-          _sessionVersion = version;
-          _sessionDetected = true;
-          if (!mounted) return;
-          setState(() {
-            // 감지 실패(null)면 필터 없이 전부 표시한다
-            _detectedVersion = version;
-            _detectionDone = true;
-            _applyVersionFilter();
-            // 이미 불러온 최근 사용 목록에도 걸러진 이모지가 남아 있을 수 있다
-            _recents = _recents
-                .where((e) => _search.findByChar(e.char) != null)
-                .toList();
-          });
-        });
   }
 
   @override
@@ -381,11 +326,8 @@ class _EmojiPickerI18nState extends State<EmojiPickerI18n> {
         if (showCategoryBar && categoryCfg.position == PickerBarPosition.top)
           _buildCategoryBar(),
         Expanded(
-          // 감지가 끝나기 전에는 이모지를 그리지 않는다 — 한 개라도 그리면
-          // □가 보였다 사라지는 깜빡임이 생긴다 (보통 한두 프레임)
-          child: _awaitingDetection
-              ? (widget.detectingPlaceholder ?? const SizedBox.expand())
-              : (_isSearching ? _buildSearchResults() : _buildCategoryPages()),
+          // 필터가 동기라 첫 프레임부터 이미 걸러진 상태 — 대기 표시가 필요 없다
+          child: _isSearching ? _buildSearchResults() : _buildCategoryPages(),
         ),
         if (showCategoryBar && categoryCfg.position == PickerBarPosition.bottom)
           _buildCategoryBar(),

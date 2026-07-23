@@ -1,13 +1,15 @@
 ## 1.1.0
 
-Tofu (□) filtering is now one option instead of two manual steps.
+Tofu (□) filtering now works out of the box, with no async and no flicker.
 
-* **`EmojiPickerI18n(autoDetectVersion: true)`** — the picker detects what the device can render and hides the rest on its own. No □ is ever painted: the grid holds off until detection resolves, and the result is reused for the rest of the run so reopening the picker never waits. Detection that stalls falls back to showing everything after a short timeout, so the grid can't stay empty.
-* **`EmojiPickerI18n(detectingPlaceholder:)`** — what to show in the grid's place while detection resolves. Defaults to empty space.
-* **`EmojiPickerI18n(maxEmojiVersion:)`** — pass a version you already detected, skipping detection entirely.
-* **`emojiSearchForDevice()`** — builds an `EmojiSearch` with the device's version already applied, for headless use without the widget. Takes an optional `cachedMaxVersion` to skip detection.
-* **`EmojiSearch.withMaxVersion()`** — swaps the version filter without re-parsing the data, leaving the original engine untouched.
-* `EmojiSearch` remains free of any Flutter dependency; the detection helpers stay in their own file, and a test now guards that boundary.
+* **On by default.** The picker detects what the device can actually render and hides the rest — no configuration needed.
+* **Synchronous detection.** It measures glyph widths (unrenderable emoji come out a telltale width) instead of rendering pixels, so filtering is done before the first frame. No □ ever flashes, no waiting, no loading state. This is per-glyph accurate — it even catches emoji the standard marks as old but the device still can't draw (e.g. 👁️‍🗨️).
+* **`EmojiPickerI18n(versionFilter:)`** — choose the strategy: `EmojiVersionFilter.auto()` (default), `.none()` (show everything), or `.fixed(version)` (filter by a version you already know).
+* **`EmojiPickerI18n(onDetectionResult:)`** — optional callback reporting whether the device was filtered or width was inconclusive. The library never puts messaging on screen itself.
+* **`EmojiPickerI18n.warmUpDetection(search)`** — run detection at app startup so the first picker open skips it. The result is cached per session (never persisted — an OS update can change what the device supports).
+* **`EmojiSearch.withFilter()`** — apply an arbitrary per-emoji filter without re-parsing the data, leaving the original engine untouched.
+* `EmojiSearch` stays free of any Flutter dependency; both the width and pixel detectors live in their own files, guarded by a test.
+* Unsupported flags are a known limitation of width detection — they fall back to their two-letter form rather than a □.
 
 ## 1.0.1
 

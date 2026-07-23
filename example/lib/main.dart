@@ -33,35 +33,15 @@ class PickerDemoPage extends StatefulWidget {
 }
 
 class _PickerDemoPageState extends State<PickerDemoPage> {
-  // 기기의 이모지 지원 버전을 감지한 뒤 색인을 1회 구축 (State 필드로 보관)
-  EmojiSearch? _search;
-  double? _maxVersion;
+  // 색인은 앱에서 1회 구축해 재사용 (동기). 구형 기기에서 □로 보이는 이모지는
+  // 피커의 versionFilter(기본 auto)가 알아서 걸러준다 — 앱은 아무것도 안 해도 된다.
+  // 여러 언어를 동시에 검색: 'cat'(영어)·'gato'(스페인어)·'고양이/ㄱㅇㅇ'(한국어) 모두 매칭
+  final _search = EmojiSearch(
+    common: kEmojiCommon,
+    locales: [kEmojiLocaleEn, kEmojiLocaleEs, kEmojiLocaleKo],
+  );
 
   Emoji? _selected;
-
-  @override
-  void initState() {
-    super.initState();
-    _initSearch();
-  }
-
-  Future<void> _initSearch() async {
-    // 기기 지원 버전 감지 + 그 버전으로 필터링된 엔진 생성을 한 번에.
-    // (구형 기기에서 □로 보이는 이모지가 목록에서 빠진다)
-    // 여러 언어를 동시에 검색: 'cat'(영어)·'gato'(스페인어)·'고양이/ㄱㅇㅇ'(한국어) 모두 매칭
-    final search = await emojiSearchForDevice(
-      common: kEmojiCommon,
-      locales: [kEmojiLocaleEn, kEmojiLocaleEs, kEmojiLocaleKo],
-    );
-    debugPrint(
-      'detected → ${search.maxEmojiVersion ?? "detection failed (showing all)"}',
-    );
-    if (!mounted) return;
-    setState(() {
-      _search = search;
-      _maxVersion = search.maxEmojiVersion;
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,9 +59,6 @@ class _PickerDemoPageState extends State<PickerDemoPage> {
 
   Widget _buildBody(BuildContext context) {
     final search = _search;
-    if (search == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
     return Column(
       children: [
         // 선택 결과 표시 영역
@@ -101,8 +78,7 @@ class _PickerDemoPageState extends State<PickerDemoPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _selected?.label ??
-                          'Pick one below (supported version: ${_maxVersion ?? "all"})',
+                      _selected?.label ?? 'Pick one below',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     if (_selected != null)

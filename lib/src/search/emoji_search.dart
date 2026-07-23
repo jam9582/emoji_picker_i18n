@@ -3,6 +3,13 @@ import 'hangul.dart';
 import 'kana.dart';
 import 'normalize.dart';
 
+/// 이모지 하나를 걸러내는 필터. 그대로 두려면 [emoji]를(혹은 변형만 줄인 사본을)
+/// 반환하고, 목록에서 빼려면 null을 반환한다.
+///
+/// 순수 Dart 함수 타입이라 엔진이 무엇을 기준으로 거르는지(버전·기기 렌더 등)를
+/// 알 필요가 없다. 판정 로직은 호출자가 만들어 넘긴다.
+typedef EmojiFilter = Emoji? Function(Emoji emoji);
+
 /// 다국어 이모지 검색 엔진.
 ///
 /// - 포함 검색: 키워드에 검색어가 포함되면 매칭
@@ -33,23 +40,30 @@ class EmojiSearch {
   }
 
   /// 파싱이 끝난 원본([all])으로 색인만 다시 구축한다.
-  /// [withMaxVersion]이 재파싱 없이 필터를 갈아끼울 수 있는 이유.
+  /// [withMaxVersion]·[withFilter]가 재파싱 없이 필터를 갈아끼울 수 있는 이유.
+  ///
+  /// [filter]를 주면 그걸 쓰고, 없으면 [maxEmojiVersion]으로 버전 필터를 만든다.
+  /// 둘 다 없으면 필터 없음(전체 표시).
   EmojiSearch._({
     required List<Emoji> all,
     required List<List<String>> locales,
     this.maxEmojiVersion,
+    EmojiFilter? filter,
   }) : _all = all,
-       _locales = locales {
+       _locales = locales,
+       _filter = filter {
     // 필터로 인덱스가 밀리면 언어 데이터와 어긋나므로,
     // 살아남은 원본 인덱스(kept)를 기억해 키워드 색인을 같은 기준으로 만든다
     final max = maxEmojiVersion;
+    final effective =
+        filter ?? (max == null ? null : (Emoji e) => _versionFilter(e, max));
     final kept = <int>[];
     final visible = <Emoji>[];
     for (var i = 0; i < all.length; i++) {
-      final e = all[i];
-      if (max != null && e.version > max) continue;
+      final result = effective == null ? all[i] : effective(all[i]);
+      if (result == null) continue;
       kept.add(i);
-      visible.add(max == null ? e : _filterSkins(e, max));
+      visible.add(result);
     }
     emojis = visible;
 
@@ -85,12 +99,20 @@ class EmojiSearch {
   /// 표시할 최대 이모지 버전. null이면 필터링 없음.
   final double? maxEmojiVersion;
 
-  /// 필터를 적용하기 전의 파싱 결과 — [withMaxVersion]의 재료.
+  /// 필터를 적용하기 전의 파싱 결과 — [withMaxVersion]·[withFilter]의 재료.
   final List<Emoji> _all;
   final List<List<String>> _locales;
 
+  /// 현재 적용 중인 커스텀 필터(있으면). 버전 필터일 때는 null이고
+  /// [maxEmojiVersion]이 대신 세팅된다.
+  final EmojiFilter? _filter;
+
   /// 데이터에 존재하는 카테고리(그룹) 번호 목록, 오름차순.
   late final List<int> groups;
+
+  /// 버전 필터: [max] 초과면 제거, 아니면 늦게 추가된 피부색 변형만 정리한 사본.
+  static Emoji? _versionFilter(Emoji e, double max) =>
+      e.version > max ? null : _filterSkins(e, max);
 
   /// 같은 데이터에 [maxEmojiVersion]만 바꿔 끼운 새 엔진을 만든다.
   ///
@@ -99,13 +121,21 @@ class EmojiSearch {
   /// 원본 엔진은 필터되지 않은 상태로 남으므로 진실의 원천이 유지된다.
   /// 같은 값이면 자기 자신을 그대로 돌려준다.
   EmojiSearch withMaxVersion(double? maxEmojiVersion) =>
-      maxEmojiVersion == this.maxEmojiVersion
+      maxEmojiVersion == this.maxEmojiVersion && _filter == null
       ? this
       : EmojiSearch._(
           all: _all,
           locales: _locales,
           maxEmojiVersion: maxEmojiVersion,
         );
+
+  /// 같은 데이터에 임의 [filter]를 적용한 새 엔진을 만든다.
+  ///
+  /// 버전 숫자만으로 못 거르는 기준(기기가 실제로 그릴 수 있는지 등)을 쓸 때의
+  /// 통로. [filter]는 순수 Dart 함수라 엔진은 판정 근거를 알 필요가 없다.
+  /// 원본 엔진은 필터되지 않은 채로 남는다.
+  EmojiSearch withFilter(EmojiFilter filter) =>
+      EmojiSearch._(all: _all, locales: _locales, filter: filter);
 
   /// [max]보다 늦게 추가된 피부색 변형을 제거한 사본을 만든다.
   /// (🤝 기본형은 남기고 🤝🏻@14 변형만 빼는 경우)

@@ -48,4 +48,18 @@ void main() {
       isTrue,
     );
   });
+
+  test('폭 감지도 support에 격리돼 있고 엔진은 그걸 모른다', () {
+    // 폭 측정(TextPainter)은 Flutter 의존이라 support/에 있어야 한다
+    expect(
+      File('lib/src/support/emoji_render_detect.dart').existsSync(),
+      isTrue,
+    );
+    final engine = File('lib/src/search/emoji_search.dart').readAsStringSync();
+    expect(
+      engine.contains('emoji_render_detect'),
+      isFalse,
+      reason: '엔진이 폭 감지를 import하면 순수성이 깨진다 (방향은 감지→엔진뿐)',
+    );
+  });
 }

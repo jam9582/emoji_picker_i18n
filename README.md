@@ -72,41 +72,38 @@ search.search('猫');   // 🐱 …  kanji
 
 ### Filtering emoji the device can't render
 
-On older phones, newer emoji show up as empty boxes (□). The picker can detect what the device actually supports and hide the rest. Turn it on with one flag:
+On older phones, newer emoji show up as empty boxes (□). The picker detects what the device can actually draw and hides the rest — **on by default**, nothing to set up:
 
 ```dart
 EmojiPickerI18n(
   search: search,
-  autoDetectVersion: true, // hides emoji this device would draw as □
   onEmojiSelected: (emoji) => print(emoji.char),
+  // versionFilter: EmojiVersionFilter.auto(), // the default
 )
 ```
 
-No □ ever flashes on screen: the grid stays empty until detection finishes (usually a frame or two), and the result is reused for the rest of the app's run, so reopening the picker never waits again. The search bar and category bar stay put while it resolves, so nothing shifts around. Use `detectingPlaceholder` if you want something in the grid's place meanwhile.
+Detection measures glyph widths (unrenderable emoji come out a telltale width), so it's **synchronous** — the grid is already filtered on the very first frame. No □ ever flashes, no waiting, no loading state. The result is cached for the rest of the app's run.
 
-If you would rather not wait even that first time, detect once at startup and pass the result:
-
-```dart
-final maxVersion = await detectMaxEmojiVersion(); // pure Dart, all platforms
-
-EmojiPickerI18n(
-  search: search,
-  maxEmojiVersion: maxVersion, // null = show everything (detection failed)
-  onEmojiSelected: (emoji) => print(emoji.char),
-)
-```
-
-Using the search engine on its own, without the widget? Build it with the detected version in one step:
+Other strategies:
 
 ```dart
-final search = await emojiSearchForDevice(
-  common: kEmojiCommon,
-  locales: [kEmojiLocaleEn, kEmojiLocaleEs],
-  // cachedMaxVersion: savedVersion, // skip detection if you stored it before
-);
+versionFilter: EmojiVersionFilter.none()        // don't filter — show everything
+versionFilter: EmojiVersionFilter.fixed(13.1)   // filter by a version you already know
 ```
 
-Base emoji stay; only skin-tone variants that were added later are dropped (🤝 shows, 🤝🏻 may not). If detection fails it returns `null` and nothing is filtered — a real emoji is never hidden by mistake.
+Want to know the outcome (for logging)? Pass `onDetectionResult`. The library never puts anything on screen itself — messaging is your app's call.
+
+Detection runs the first time a picker opens. To move that small cost to app startup instead, warm it up once:
+
+```dart
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  EmojiPickerI18n.warmUpDetection(mySearch);
+  runApp(const MyApp());
+}
+```
+
+Base emoji stay; only skin-tone variants the device can't draw are dropped (🤝 shows, 🤝🏻 may not). If widths can't be told apart (some platforms), nothing is filtered — a real emoji is never hidden by mistake. Unsupported **flags** are the one thing width can't catch; they fall back to their two-letter form rather than a □.
 
 `EmojiSearch` itself never touches Flutter, so it still runs headless (server, CLI, pure Dart tests). Only the detection helpers do, and they live in their own file.
 

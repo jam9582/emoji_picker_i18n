@@ -558,22 +558,30 @@ void main() {
           .toList();
     }
 
-    testWidgets('maxEmojiVersion을 주면 그 위 버전이 걸러진다', (tester) async {
+    testWidgets('fixed(v)를 주면 그 위 버전이 걸러진다', (tester) async {
       await tester.pumpWidget(
         wrap(
           EmojiPickerI18n(
             search: search,
             onEmojiSelected: (_) {},
-            maxEmojiVersion: 13.1, // Android 12 폰 수준
+            versionFilter: const EmojiVersionFilter.fixed(
+              13.1,
+            ), // Android 12 수준
           ),
         ),
       );
       expect(await searchResults(tester, 'melting'), isNot(contains('🫠')));
     });
 
-    testWidgets('필터를 안 주면 최신 이모지도 그대로 나온다', (tester) async {
+    testWidgets('none()이면 최신 이모지도 그대로 나온다', (tester) async {
       await tester.pumpWidget(
-        wrap(EmojiPickerI18n(search: search, onEmojiSelected: (_) {})),
+        wrap(
+          EmojiPickerI18n(
+            search: search,
+            onEmojiSelected: (_) {},
+            versionFilter: const EmojiVersionFilter.none(),
+          ),
+        ),
       );
       expect(await searchResults(tester, 'melting'), contains('🫠'));
     });
@@ -584,7 +592,7 @@ void main() {
           EmojiPickerI18n(
             search: search,
             onEmojiSelected: (_) {},
-            maxEmojiVersion: 13.1,
+            versionFilter: const EmojiVersionFilter.fixed(13.1),
           ),
         ),
       );
@@ -592,65 +600,30 @@ void main() {
       expect(search.findByChar('🫠'), isNotNull);
     });
 
-    testWidgets('autoDetectVersion: 감지 실패 환경에선 전부 표시한다', (tester) async {
-      // 테스트 환경은 이모지 폰트가 없어 감지가 null로 끝난다.
-      // 이때 멀쩡한 이모지를 숨기지 않는 것이 불변식.
-      EmojiPickerI18n.debugResetVersionDetection();
+    testWidgets('auto: 폭 판정 불가 환경에선 전부 표시한다', (tester) async {
+      // 테스트 환경(Ahem 폰트)은 □와 정상 폭이 구분되지 않아 판정 불가 →
+      // 멀쩡한 이모지를 숨기지 않는 것이 불변식. auto가 기본값이라 명시 안 해도 됨.
+      EmojiDetectionOutcome? outcome;
       await tester.pumpWidget(
         wrap(
           EmojiPickerI18n(
             search: search,
             onEmojiSelected: (_) {},
-            autoDetectVersion: true,
+            onDetectionResult: (r) => outcome = r,
           ),
         ),
       );
-      await tester.pump(const Duration(seconds: 3));
+      // 동기라 첫 프레임에 이미 결정 — 대기 없이 바로 보인다
+      expect(find.text('😀'), findsOneWidget);
       expect(await searchResults(tester, 'melting'), contains('🫠'));
+      expect(outcome, EmojiDetectionOutcome.inconclusive);
     });
 
-    testWidgets('autoDetectVersion: 감지 전에는 이모지를 하나도 그리지 않는다', (tester) async {
-      // □가 잠깐 보였다 사라지는 깜빡임을 막는 장치 —
-      // 감지가 끝나기 전에 하나라도 그리면 그 순간 □가 노출된다
-      EmojiPickerI18n.debugResetVersionDetection();
+    testWidgets('auto: 동기라 첫 프레임부터 그려진다 (대기 없음)', (tester) async {
       await tester.pumpWidget(
-        wrap(
-          EmojiPickerI18n(
-            search: search,
-            onEmojiSelected: (_) {},
-            autoDetectVersion: true,
-          ),
-        ),
+        wrap(EmojiPickerI18n(search: search, onEmojiSelected: (_) {})),
       );
-
-      expect(find.text('😀'), findsNothing, reason: '감지 중에는 격자가 비어 있어야 한다');
-      expect(
-        find.byType(TextField),
-        findsOneWidget,
-        reason: '검색창은 유지 (화면 흔들림 방지)',
-      );
-      expect(find.byIcon(Icons.pets), findsOneWidget, reason: '카테고리 바도 유지');
-
-      await tester.pump(const Duration(seconds: 3)); // 감지 포기(타임아웃)까지
-      expect(find.text('😀'), findsOneWidget, reason: '감지가 끝나면 나타난다');
-    });
-
-    testWidgets('감지 결과는 앱 실행 중 재사용 — 다시 열면 첫 프레임부터 보인다', (tester) async {
-      EmojiPickerI18n.debugResetVersionDetection();
-      Widget picker() => wrap(
-        EmojiPickerI18n(
-          search: search,
-          onEmojiSelected: (_) {},
-          autoDetectVersion: true,
-        ),
-      );
-
-      await tester.pumpWidget(picker());
-      await tester.pump(const Duration(seconds: 3)); // 첫 감지 완료
-
-      // 새 피커를 열어도 다시 감지하지 않으므로 기다림이 없다
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(picker());
+      // pump/pumpAndSettle 없이 첫 빌드만으로 이모지가 있어야 한다
       expect(find.text('😀'), findsOneWidget);
     });
   });
