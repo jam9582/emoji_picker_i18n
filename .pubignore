@@ -1,4 +1,5 @@
 # pub.dev 배포 아카이브에서 제외할 것 (git에는 남는다)
 
-# □ 판정 방식 실험용 임시 진입점 — 결론이 나면 파일째 삭제
+# □·국기 판정 방식 실험용 임시 진입점 — 결론이 나면 파일째 삭제
 example/lib/width_probe.dart
+example/lib/flag_probe.dart
