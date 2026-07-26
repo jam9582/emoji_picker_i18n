@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../emoji.dart';
 import 'emoji_picker_config.dart';
@@ -112,6 +113,9 @@ class EmojiGrid extends StatelessWidget {
                       () =>
                           LongPressGestureRecognizer(duration: longPressDelay),
                       (recognizer) => recognizer.onLongPress = () {
+                        // 피부색 팝업이 뜨는 순간 가장 약한 촉각 피드백
+                        // (모바일 키보드가 롱프레스에 주는 것과 같은 결)
+                        HapticFeedback.selectionClick();
                         final box = cellContext.findRenderObject() as RenderBox;
                         onEmojiLongPressed!(
                           emoji,

@@ -10,6 +10,7 @@ Tofu (□) filtering now works out of the box, with no async and no flicker.
 * **`EmojiSearch.withFilter()`** — apply an arbitrary per-emoji filter without re-parsing the data, leaving the original engine untouched.
 * `EmojiSearch` stays free of any Flutter dependency; both the width and pixel detectors live in their own files, guarded by a test.
 * Unsupported flags are a known limitation of width detection — they fall back to their two-letter form rather than a □.
+* Long-pressing an emoji that has skin-tone variants now gives a subtle haptic tick as the picker opens, matching mobile keyboards.
 
 ## 1.0.1
 
