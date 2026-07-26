@@ -1,3 +1,7 @@
+## 1.1.1
+
+* **Emoji no longer follow the system font scale.** An emoji is closer to an icon than to text, but it is drawn as a glyph, so raising the OS font size (Android Display → Font size, iOS Text Size) grew the emoji while the grid cell — sized from `EmojiGridConfig.cellExtent` — stayed put. At larger scales emoji overflowed their cells, touched each other, and clipped. The grid and the skin-tone popup now render at the size you configure, whatever the system setting. Surrounding text (search field, labels, empty states) still scales normally.
+
 ## 1.1.0
 
 Tofu (□) filtering now works out of the box, with no async and no flicker.

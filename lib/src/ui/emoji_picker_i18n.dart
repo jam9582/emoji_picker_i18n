@@ -297,7 +297,16 @@ class _EmojiPickerI18nState extends State<EmojiPickerI18n> {
                       child: SizedBox(
                         width: cellSize,
                         height: cellSize,
-                        child: Center(child: Text(variant, style: emojiStyle)),
+                        child: Center(
+                          // 격자와 같은 이유로 시스템 글꼴 배율을 따르지
+                          // 않는다 — cellSize가 emojiSize 기준 고정이라
+                          // 글자만 커지면 팝업 밖으로 삐져나온다
+                          child: Text(
+                            variant,
+                            textScaler: TextScaler.noScaling,
+                            style: emojiStyle,
+                          ),
+                        ),
                       ),
                     ),
                 ],

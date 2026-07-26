@@ -1,6 +1,6 @@
 name: emoji_picker_i18n
 description: "A multilingual emoji picker for Flutter with localized search in 28 languages. Also handles Korean initial-consonant and Japanese kana search. Powered by Unicode CLDR data."
-version: 1.1.0
+version: 1.1.1
 repository: https://github.com/jam9582/emoji_picker_i18n
 topics:
   - emoji

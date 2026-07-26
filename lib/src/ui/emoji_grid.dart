@@ -84,7 +84,16 @@ class EmojiGrid extends StatelessWidget {
                 // 셀 사이 여백으로 자연스럽게 흡수되는 쪽이 낫다
                 clipBehavior: Clip.none,
                 children: [
-                  Center(child: Text(emoji.char, style: emojiStyle)),
+                  Center(
+                    child: Text(
+                      emoji.char,
+                      // 이모지는 글이 아니라 아이콘에 가깝다. 시스템 글꼴
+                      // 크기를 따라가면 글자만 커지고 셀(cellExtent)은
+                      // 그대로라 칸을 넘쳐 잘리거나 서로 붙어 보인다
+                      textScaler: TextScaler.noScaling,
+                      style: emojiStyle,
+                    ),
+                  ),
                   if (hasSkins)
                     Positioned(
                       right: 3,
